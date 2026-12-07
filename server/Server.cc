@@ -8,15 +8,7 @@
 #include "model/User.h"
 #include "ev/utils/Timestamp.h"
 
-void setNonBlocking(int fd)
-{
-    int opts = ::fcntl(fd, F_GETFL);
-    if(opts < 0)
-        abort();
-    opts |= O_NONBLOCK;
-    if(::fcntl(fd, F_SETFL, opts) < 0)
-        abort();
-}
+#include <system_error>
 
 namespace TankTrouble
 {
@@ -25,20 +17,14 @@ namespace TankTrouble
     using std::placeholders::_3;
 
     const int Server::DefaultMaxRoomNumber = 10;
-    const std::string Server::DBHost = "localhost";
-    const int Server::DBPort = 3306;
-    const std::string Server::DBUserName = "your_database_username";
-    const std::string Server::DBPassword = "your_database_password";
-    const std::string Server::DBName = "tank_trouble";
 
-    Server::Server(uint16_t port, int maxRoomNumber):
-            server_(&loop_, ev::net::Inet4Address(port)),
+    Server::Server(const std::string& address, uint16_t port, const Database& database,
+                   int maxRoomNumber):
+            server_(&loop_, ev::net::Inet4Address(address, port)),
             manager_(this, maxRoomNumber),
-            db_(new orm::DB(DBHost, DBPort, DBUserName, DBPassword, DBName)),
+            db_(new orm::DB(database.host, database.port, database.user, database.password, database.name)),
             threadPool_(4, 20)
     {
-        db_->AutoMigrate(UserInfo());
-
         server_.setConnectionCallback(std::bind(&Server::handleDisconnection, this, _1));
         server_.setMessageCallback(std::bind(&Codec::handleMessage, &codec_, _1, _2, _3));
         codec_.registerHandler(MSG_LOGIN,
@@ -51,11 +37,15 @@ namespace TankTrouble
                                std::bind(&Server::onQuitRoom, this, _1, _2, _3));
         codec_.registerHandler(MSG_CONTROL,
                                std::bind(&Server::onControlMessage, this, _1, _2, _3));
-        udpSocket_ = ::socket(AF_INET, SOCK_DGRAM, 0);
-        assert(udpSocket_ >= 0);
-        setNonBlocking(udpSocket_);
-        ev::net::Inet4Address udpAddr(port + 1);
-        assert(::bind(udpSocket_, udpAddr.getSockAddr(), static_cast<socklen_t>(sizeof(sockaddr))) == 0);
+        udpSocket_ = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        if (udpSocket_ < 0)
+            throw std::system_error(errno, std::generic_category(), "create UDP socket");
+        ev::net::Inet4Address udpAddr(address, port + 1);
+        if (::bind(udpSocket_, udpAddr.getSockAddr(), sizeof(sockaddr_in)) < 0) {
+            const int error = errno;
+            ::close(udpSocket_);
+            throw std::system_error(error, std::generic_category(), "bind UDP " + udpAddr.toIpPort());
+        }
         udpChannel_ = std::make_unique<ev::reactor::Channel>(&loop_, udpSocket_);
         udpChannel_->setReadCallback([this] (ev::Timestamp) {onUdpHandshake();});
         udpChannel_->enableReading();

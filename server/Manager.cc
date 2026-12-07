@@ -63,6 +63,8 @@ namespace TankTrouble
     void Manager::manageCreateRoom(const std::string &name, int cap)
     {
         managerLoop->assertInLoopThread();
+        if(cap < 2 || cap > 4)
+            return;
         if(rooms.size() >= maxRooms)
         {
             if(unjoinedRooms.empty())

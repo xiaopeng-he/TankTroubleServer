@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS user_info (
+    ID INTEGER PRIMARY KEY AUTO_INCREMENT,
+    nickname VARCHAR(50) DEFAULT '',
+    score INTEGER DEFAULT 0,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uni_name (nickname)
+)
