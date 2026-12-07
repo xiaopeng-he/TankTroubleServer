@@ -56,7 +56,7 @@ namespace TankTrouble
                               const std::string& nickname, Server* server);
         void findUserCallback(const ev::net::TcpConnectionPtr& conn, const UserInfo& user);
         void saveUserInfoToDB(int userId, uint32_t score, Server* server);
-        void saveUserInfoCallback(int userId);
+        void finishDisconnection(int userId);
 
         ev::reactor::EventLoop loop_;
         ev::net::TcpServer server_;

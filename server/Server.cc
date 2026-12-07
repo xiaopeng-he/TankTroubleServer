@@ -331,12 +331,14 @@ namespace TankTrouble
     {
         if(conn->disconnected())
         {
-            std::string connId = conn->peerAddress().toIpPort();
-            int userId = connIdToUserId_[connId];
-            if(onlineUsers_.find(userId) == onlineUsers_.end())
+            const auto mapping = connIdToUserId_.find(conn->peerAddress().toIpPort());
+            if(mapping == connIdToUserId_.end())
                 return;
-            onlineUsers_[userId].disconnecting_ = true;
-            manager_.quitRoom(userId);
+            const auto user = onlineUsers_.find(mapping->second);
+            if(user == onlineUsers_.end())
+                return;
+            user->second.disconnecting_ = true;
+            manager_.quitRoom(user->first, true);
         }
         else
             conn->setTcpNoDelay(true);
@@ -347,22 +349,58 @@ namespace TankTrouble
     void Server::findUserOrCreate(const ev::net::TcpConnectionPtr& conn,
                                   const std::string& nickname, Server* server)
     {
-        UserInfo user;
-        if(db_->model<UserInfo>().Where("nickname = ?", nickname).First(user) < 1)
+        auto connection = db_->getConn();
+        if(!connection.isOpen() || mysql_set_character_set(connection.get(), "utf8mb4") != 0)
         {
-            user.nickname = nickname;
-            user.score = 0;
-            user.createTime = Timestamp::now();
-            db_->model<UserInfo>().Create(user);
-            db_->model<UserInfo>().Select("id").Where("nickname = ?", nickname).First(user);
+            connection.close();
+            spdlog::error("Could not open a UTF-8 player database connection");
+            return;
         }
+
+        const auto loadUser = [&connection, &nickname](UserInfo& user) {
+            auto statement = connection.prepareStatement(
+                "SELECT ID, score FROM user_info WHERE nickname = ? LIMIT 1");
+            if(!statement.get())
+                return false;
+            statement.setString(1, nickname);
+            auto result = statement.executeQuery();
+            if(!result.isValid() || !result.hasNext())
+                return false;
+            result.next();
+            user.id = result.getInt(1);
+            user.score = result.getInt(2);
+            return user.id > 0;
+        };
+
+        UserInfo user{};
+        bool loaded = loadUser(user);
+        if(!loaded)
+        {
+            {
+                auto statement = connection.prepareStatement(
+                    "INSERT INTO user_info (nickname, score, create_time) VALUES (?, 0, CURRENT_TIMESTAMP)");
+                if(statement.get())
+                {
+                    statement.setString(1, nickname);
+                    statement.executeUpdate();
+                }
+            }
+            loaded = loadUser(user);
+        }
+        connection.close();
+        if(!loaded)
+        {
+            spdlog::error("Could not load the stored player record");
+            return;
+        }
+        user.nickname = nickname;
         server->findUserCallback(conn, user);
     }
 
     void Server::saveUserInfoToDB(int userId, uint32_t score, Server* server)
     {
         db_->model<UserInfo>().Where("id = ?", userId).Update("score", static_cast<int>(score));
-        server->saveUserInfoCallback(userId);
+        server->finishDisconnection(userId);
     }
 
     /***************************** thread pool task callbacks ***********************************/
@@ -370,6 +408,8 @@ namespace TankTrouble
     void Server::findUserCallback(const ev::net::TcpConnectionPtr& conn, const UserInfo& user)
     {
         loop_.queueInLoop([this, conn, user] () {
+            if(!conn->connected())
+                return;
             // 用户重复登录，这可能是因为某一个客户端退出的时候，由于网络中断等原因，fin没有被服务器收到，
             // 所以服务器中还残留着上次连接的信息，而客户端再次连接的时候，ip:port 组合很有可能和上一次不同，
             // 这时服务器要清理掉上次的连接，并且重建 ip:port -> 用户id 的映射关系，才能保证正确性
@@ -393,16 +433,14 @@ namespace TankTrouble
         });
     }
 
-    void Server::saveUserInfoCallback(int userId)
+    void Server::finishDisconnection(int userId)
     {
-        loop_.queueInLoop([this, userId] () {
-            if(onlineUsers_[userId].disconnecting_)
-            {
-                std::string connId = onlineUsers_[userId].conn_->peerAddress().toIpPort();
-                onlineUsers_.erase(userId);
-                assert(connIdToUserId_.find(connId) != connIdToUserId_.end());
-                connIdToUserId_.erase(connId);
-            }
+        loop_.queueInLoop([this, userId] {
+            const auto user = onlineUsers_.find(userId);
+            if(user == onlineUsers_.end() || !user->second.disconnecting_)
+                return;
+            connIdToUserId_.erase(user->second.conn_->peerAddress().toIpPort());
+            onlineUsers_.erase(user);
         });
     }
 

@@ -28,14 +28,14 @@ namespace TankTrouble
         void start();
         void createRoom(const std::string& name, int cap);
         void joinRoom(int userId, uint8_t roomId);
-        void quitRoom(int userId);
+        void quitRoom(int userId, bool disconnected = false);
         void control(int userId, int action, bool enable);
 
     private:
         void manage();
         void manageCreateRoom(const std::string& name, int cap);
         void manageJoinRoom(int userId, uint8_t roomId);
-        void manageQuitRoom(int userId);
+        void manageQuitRoom(int userId, bool disconnected);
         void manageControl(int userId, int action, bool enable);
         void manageGames();
         void updateRoomsInfo();
