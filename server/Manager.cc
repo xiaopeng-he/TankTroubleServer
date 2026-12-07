@@ -215,10 +215,10 @@ namespace TankTrouble
             }
             else if(info.roomStatus_ == GameRoom::Playing)
             {
-                room->moveAll();
+                const bool roundEnded = room->moveAll();
                 ServerObjectsData objectsData = room->getObjectsData();
                 server->objectsDataBroadcast(userIdsInRoom[info.roomId_], std::move(objectsData));
-                if(room->needRestart())
+                if(roundEnded)
                 {
                     restartRoom(room->info().roomId_);
                     auto scores = room->getPlayersScore();
