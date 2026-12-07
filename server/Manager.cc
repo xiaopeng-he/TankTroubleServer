@@ -209,6 +209,8 @@ namespace TankTrouble
                     players.emplace_back(userId, playerId);
                 }
                 server->notifyGameOn(players);
+                // Returning room members keep their score when a seat is refilled.
+                server->playersScoreBroadcast(userIdsInRoom[info.roomId_], room->getPlayersScore());
                 room->init();
                 ServerBlockDataList blocksData = room->getBlocksData();
                 server->blocksDataBroadcast(userIdsInRoom[info.roomId_], std::move(blocksData));
