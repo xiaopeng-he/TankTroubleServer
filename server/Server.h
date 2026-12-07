@@ -22,13 +22,16 @@ namespace TankTrouble
     {
     public:
         const static int DefaultMaxRoomNumber;
-        const static std::string DBHost;
-        const static int DBPort;
-        const static std::string DBUserName;
-        const static std::string DBPassword;
-        const static std::string DBName;
+        struct Database {
+            std::string host;
+            uint16_t port;
+            std::string user;
+            std::string password;
+            std::string name;
+        };
 
-        explicit Server(uint16_t port, int maxRoomNumber = DefaultMaxRoomNumber);
+        Server(const std::string& address, uint16_t port, const Database& database,
+               int maxRoomNumber = DefaultMaxRoomNumber);
         void serve();
         ~Server();
 
