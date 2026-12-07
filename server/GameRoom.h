@@ -75,15 +75,6 @@ namespace TankTrouble
         typedef std::unordered_map<int, Block> BlockList;
 
         void initBlocks();
-        struct PairHash
-        {
-            template<typename T1, typename T2>
-            size_t operator()(const std::pair<T1, T2>& p) const
-            {
-                return std::hash<T1>()(p.first) ^ std::hash<T2>()(p.second);
-            }
-        };
-        static std::vector<Object::PosInfo> getRandomPositions(int num);
         void fire(Tank* tank);
         int checkShellTankCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
         int checkShellBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);

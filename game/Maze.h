@@ -6,6 +6,7 @@
 #define TANK_TROUBLE_MAZE_H
 #include <vector>
 #include <utility>
+#include "Object.h"
 #include "util/Vec.h"
 #include "defs.h"
 
@@ -18,6 +19,8 @@ namespace TankTrouble
     public:
         Maze() = default;
         void generate();
+        // Choose 0–4 distinct seats. Positive counts require a generated maze.
+        std::vector<Object::PosInfo> spawnPositions(int count) const;
         std::vector<std::pair<util::Vec, util::Vec>> getBlockPositions();
 
     private:
