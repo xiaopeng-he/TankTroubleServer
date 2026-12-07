@@ -36,8 +36,10 @@ namespace TankTrouble
     void Manager::joinRoom(int userId, uint8_t roomId)
     {managerLoop->queueInLoop([this, userId, roomId] () { manageJoinRoom(userId, roomId);});}
 
-    void Manager::quitRoom(int userId)
-    {managerLoop->queueInLoop([this, userId] () { manageQuitRoom(userId);});}
+    void Manager::quitRoom(int userId, bool disconnected)
+    {
+        managerLoop->queueInLoop([this, userId, disconnected] { manageQuitRoom(userId, disconnected); });
+    }
 
     void Manager::control(int userId, int action, bool enable)
     {
@@ -108,11 +110,16 @@ namespace TankTrouble
         updateRoomsInfo();
     }
 
-    void Manager::manageQuitRoom(int userId)
+    void Manager::manageQuitRoom(int userId, bool disconnected)
     {
-        if(playersInfo.find(userId) == playersInfo.end())
+        const auto playerEntry = playersInfo.find(userId);
+        if(playerEntry == playersInfo.end())
+        {
+            if(disconnected)
+                server->finishDisconnection(userId);
             return;
-        PlayerInfo player = playersInfo[userId];
+        }
+        const auto player = playerEntry->second;
         if(rooms.find(player.roomId_) == rooms.end())
             return;
         uint32_t gameScore = rooms[player.roomId_]->playerQuit(player.playerId_);
