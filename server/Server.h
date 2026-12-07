@@ -62,8 +62,6 @@ namespace TankTrouble
         ev::net::TcpServer server_;
         friend class Manager;
         Manager manager_;
-        int maxRoomNum_;
-        int roomNum_;
         std::unique_ptr<orm::DB> db_;
         Codec codec_;
         int udpSocket_;

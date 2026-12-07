@@ -4,12 +4,14 @@
 
 #ifndef TANK_TROUBLE_SERVER_MANAGER_H
 #define TANK_TROUBLE_SERVER_MANAGER_H
+#include <list>
 #include <thread>
 #include <mutex>
 #include <condition_variable>
 #include <unordered_map>
 #include <vector>
 #include "GameRoom.h"
+#include "ev/reactor/Timer.h"
 #include "Data.h"
 
 namespace TankTrouble
@@ -21,7 +23,7 @@ namespace TankTrouble
     public:
         typedef std::vector<GameRoom::RoomInfo> RoomInfoList;
 
-        explicit Manager(Server* server);
+        Manager(Server* server, int maxRooms);
         ~Manager();
         void start();
         void createRoom(const std::string& name, int cap);
@@ -49,7 +51,10 @@ namespace TankTrouble
         typedef std::unique_ptr<GameRoom> GameRoomPtr;
         typedef std::unordered_map<uint8_t, GameRoomPtr> GameRoomList;
         GameRoomList rooms;
-        int nextRoomId;
+        const std::size_t maxRooms;
+        uint8_t nextRoomId;
+        std::list<uint8_t> unjoinedRooms;
+        std::unordered_map<uint8_t, ev::reactor::Timer::TimerId> restartTimers;
         std::unordered_map<int, PlayerInfo> playersInfo;
         std::unordered_map<uint8_t, std::unordered_set<int>> userIdsInRoom;
     };

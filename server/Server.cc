@@ -33,9 +33,7 @@ namespace TankTrouble
 
     Server::Server(uint16_t port, int maxRoomNumber):
             server_(&loop_, ev::net::Inet4Address(port)),
-            manager_(this),
-            maxRoomNum_(maxRoomNumber),
-            roomNum_(0),
+            manager_(this, maxRoomNumber),
             db_(new orm::DB(DBHost, DBPort, DBUserName, DBPassword, DBName)),
             threadPool_(4, 20)
     {
@@ -75,12 +73,9 @@ namespace TankTrouble
 
     void Server::onCreateRoom(const ev::net::TcpConnectionPtr& conn, Message message, ev::Timestamp)
     {
-        if(roomNum_ >= maxRoomNum_)
-            return;
         std::string roomName = message.getField<Field<std::string>>("room_name").get();
         uint8_t roomCap = message.getField<Field<uint8_t>>("player_num").get();
         manager_.createRoom(roomName, roomCap);
-        roomNum_++;
     }
 
     void Server::onJoinRoom(const ev::net::TcpConnectionPtr& conn, Message message, ev::Timestamp)

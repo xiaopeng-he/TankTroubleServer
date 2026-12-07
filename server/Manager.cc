@@ -6,14 +6,17 @@
 #include "Server.h"
 #include "GameRoom.h"
 #include "ev/reactor/EventLoop.h"
+#include <algorithm>
 #include <cassert>
+#include <limits>
 
 namespace TankTrouble
 {
-    Manager::Manager(Server* server):
+    Manager::Manager(Server* server, int maxRooms):
         server(server),
         managerLoop(nullptr),
         started(false),
+        maxRooms(std::clamp(maxRooms, 0, int(std::numeric_limits<uint8_t>::max()))),
         nextRoomId(1) {}
 
     Manager::~Manager()
@@ -58,8 +61,21 @@ namespace TankTrouble
     void Manager::manageCreateRoom(const std::string &name, int cap)
     {
         managerLoop->assertInLoopThread();
-        auto newRoom = std::make_unique<GameRoom>(nextRoomId++, name, cap);
-        rooms[newRoom->info().roomId_] = std::move(newRoom);
+        if(rooms.size() >= maxRooms)
+        {
+            if(unjoinedRooms.empty())
+                return;
+            rooms.erase(unjoinedRooms.front());
+            unjoinedRooms.pop_front();
+        }
+
+        // Zero is reserved by the client for “not in a room”.
+        while(rooms.count(nextRoomId))
+            nextRoomId = nextRoomId == std::numeric_limits<uint8_t>::max() ? 1 : nextRoomId + 1;
+        const auto roomId = nextRoomId;
+        nextRoomId = roomId == std::numeric_limits<uint8_t>::max() ? 1 : roomId + 1;
+        rooms.emplace(roomId, std::make_unique<GameRoom>(roomId, name, cap));
+        unjoinedRooms.push_back(roomId);
         updateRoomsInfo();
     }
 
@@ -82,6 +98,8 @@ namespace TankTrouble
             server->joinRoomRespond(userId, roomId, Codec::ERR_ROOM_FULL);
             return;
         }
+        if(rooms[roomId]->info().roomStatus_ == GameRoom::New)
+            unjoinedRooms.remove(roomId);
         uint8_t playerId = rooms[roomId]->newPlayer();
         playersInfo[userId] = PlayerInfo(roomId, playerId);
         userIdsInRoom[roomId].insert(userId);
@@ -101,6 +119,24 @@ namespace TankTrouble
         userIdsInRoom[player.roomId_].erase(userId);
         assert(rooms[player.roomId_]->info().playerNum_ == userIdsInRoom[player.roomId_].size());
         playersInfo.erase(userId);
+
+        auto& room = *rooms[player.roomId_];
+        if(room.info().roomStatus_ == GameRoom::Playing)
+        {
+            auto restart = restartTimers.find(player.roomId_);
+            if(restart != restartTimers.end())
+            {
+                managerLoop->cancelTimer(restart->second);
+                restartTimers.erase(restart);
+            }
+            room.setStatus(GameRoom::Waiting);
+            server->notifyGameOff(userIdsInRoom[player.roomId_]);
+        }
+        if(room.info().playerNum_ == 0)
+        {
+            userIdsInRoom.erase(player.roomId_);
+            rooms.erase(player.roomId_);
+        }
         server->saveOnlineUserInfo(userId, gameScore);
         updateRoomsInfo();
     }
@@ -142,8 +178,9 @@ namespace TankTrouble
 
     void Manager::restartRoom(int roomId)
     {
-        managerLoop->runAfter(2.0, [this, roomId] () {
-            rooms[roomId]->init();
+        restartTimers[roomId] = managerLoop->runAfter(2.0, [this, roomId] () {
+            restartTimers.erase(roomId);
+            rooms.at(roomId)->init();
             ServerBlockDataList blocksData = rooms[roomId]->getBlocksData();
             server->blocksDataBroadcast(userIdsInRoom[roomId], std::move(blocksData));
         });
@@ -171,12 +208,6 @@ namespace TankTrouble
             }
             else if(info.roomStatus_ == GameRoom::Playing)
             {
-                if(info.playerNum_ < info.roomCap_)
-                {
-                    room->setStatus(GameRoom::Waiting);
-                    server->notifyGameOff(userIdsInRoom[info.roomId_]);
-                    continue;
-                }
                 room->moveAll();
                 ServerObjectsData objectsData = room->getObjectsData();
                 server->objectsDataBroadcast(userIdsInRoom[info.roomId_], std::move(objectsData));
