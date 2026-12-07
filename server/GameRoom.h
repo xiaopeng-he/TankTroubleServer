@@ -60,10 +60,11 @@ namespace TankTrouble
         std::unordered_map<uint8_t, uint32_t> getPlayersScore() const;
         void control(int playerId, int action, bool enable);
         void setStatus(GameRoom::RoomStatus newStatus);
-        void moveAll();
-        bool needRestart();
+        // Returns true on the tick that ends the round, including a draw.
+        bool moveAll();
 
     private:
+        friend struct RoundTestArena;
         util::IdManager idManager;
         RoomInfo roomInfo;
         std::unordered_map<uint8_t, uint32_t> players;
@@ -96,9 +97,7 @@ namespace TankTrouble
         std::unordered_set<int> deletedObjs;
         std::vector<int> shellPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER][8];
         std::vector<int> tankPossibleCollisionBlocks[HORIZON_GRID_NUMBER][VERTICAL_GRID_NUMBER];
-        int survivors;
-        bool hasWinner;
-        bool restartNeeded;
+        bool roundFinished = false;
     };
 }
 

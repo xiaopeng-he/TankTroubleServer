@@ -8,8 +8,10 @@ set(TankTroubleServer_SRC main.cc
         ev/ev/utils/ThreadPool.cc
         server/Server.cc
         server/Manager.cc
+        protocol/Codec.cc)
+
+add_library(tank_game STATIC
         server/GameRoom.cc
-        protocol/Codec.cc
         game/util/IdManager.cc
         game/util/Math.cc
         game/util/Vec.cc
@@ -19,6 +21,10 @@ set(TankTroubleServer_SRC main.cc
         game/Block.cc
         game/Maze.cc)
 
+target_include_directories(tank_game PUBLIC
+        ${CMAKE_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/ev
+        ${CMAKE_SOURCE_DIR}/ev/ev)
 
 set(SPDLOGD ${CMAKE_SOURCE_DIR}/tinyorm/tinyorm/mysql4cpp/spdlog/lib)
 set(EV ${CMAKE_BINARY_DIR}/ev/ev)
@@ -33,7 +39,7 @@ link_directories(${SPDLOGD} ${EV})
 
 add_executable(TankTroubleServer ${TankTroubleServer_SRC})
 
-target_link_libraries(TankTroubleServer ${EV_LIB} ${TINYORM_LIB})
+target_link_libraries(TankTroubleServer tank_game ${EV_LIB} ${TINYORM_LIB})
 
 target_include_directories(TankTroubleServer PUBLIC
         ${CMAKE_SOURCE_DIR}
@@ -41,3 +47,10 @@ target_include_directories(TankTroubleServer PUBLIC
         ${CMAKE_SOURCE_DIR}/ev
         ${CMAKE_SOURCE_DIR}/ev/ev
     )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(online_round_test tests/online_round.cc)
+    target_link_libraries(online_round_test PRIVATE tank_game)
+    add_test(NAME online_round COMMAND online_round_test)
+endif()

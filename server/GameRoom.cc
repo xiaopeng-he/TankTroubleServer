@@ -18,10 +18,7 @@ namespace TankTrouble
                                        static_cast<double>(GAME_VIEW_HEIGHT) / 2);
 
     GameRoom::GameRoom(int id, const std::string& name, int cap):
-            roomInfo(id, name, cap, 0, New),
-            survivors(0),
-            hasWinner(false),
-            restartNeeded(false) {}
+            roomInfo(id, name, cap, 0, New) {}
 
     /******************************* interfaces for manager ***********************************/
 
@@ -57,9 +54,11 @@ namespace TankTrouble
 
     void GameRoom::control(int playerId, int action, bool enable)
     {
-        if(objects.find(playerId) == objects.end() || objects[playerId]->type() != OBJ_TANK)
+        auto object = objects.find(playerId);
+        if(roundFinished || roomInfo.roomStatus_ != Playing ||
+           object == objects.end() || object->second->type() != OBJ_TANK)
             return;
-        Tank* playerTank = dynamic_cast<Tank*>(objects[playerId].get());
+        Tank* playerTank = static_cast<Tank*>(object->second.get());
         switch (action)
         {
             case Forward: playerTank->forward(enable); break;
@@ -117,12 +116,13 @@ namespace TankTrouble
             objects[tank->id()] = std::move(tank);
             i++;
         }
-        survivors = static_cast<int>(players.size());
-        hasWinner = false;
+        roundFinished = false;
     }
 
-    void GameRoom::moveAll()
+    bool GameRoom::moveAll()
     {
+        if(roundFinished)
+            return false;
         deletedObjs.clear();
         for(auto& entry: objects)
         {
@@ -145,7 +145,6 @@ namespace TankTrouble
                     {
                         deletedObjs.insert(id);
                         deletedObjs.insert(shell->id());
-                        survivors--;
                     }
                 }
                 if(countdown && shell->countDown() <= 0)
@@ -157,28 +156,31 @@ namespace TankTrouble
             }
             else
             {
-                auto* tank = dynamic_cast<Tank*>(obj.get());
                 int id = checkTankBlockCollision(cur, next);
                 if(id)
                     obj->resetNextPosition(cur);
-                if(survivors == 1 && !hasWinner && deletedObjs.find(tank->id()) == deletedObjs.end())
-                {
-                    hasWinner = true;
-                    restartNeeded = true;
-                    players[tank->id()]++;
-                }
             }
-            obj->moveToNextPosition();
         }
+
+        // All collisions use the same start-of-tick tank positions.
         for(int id: deletedObjs)
             objects.erase(id);
-    }
+        for(auto& entry: objects)
+            entry.second->moveToNextPosition();
 
-    bool GameRoom::needRestart()
-    {
-        bool val = restartNeeded;
-        restartNeeded = false;
-        return val;
+        auto winner = players.end();
+        for(auto player = players.begin(); player != players.end(); ++player)
+        {
+            if(objects.count(player->first) == 0)
+                continue;
+            if(winner != players.end())
+                return false;
+            winner = player;
+        }
+        if(winner != players.end())
+            ++winner->second;
+        roundFinished = true;
+        return true;
     }
 
     /************************************* internal ***************************************/
