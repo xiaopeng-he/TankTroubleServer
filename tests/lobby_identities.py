@@ -44,7 +44,7 @@ def wait_for_room(stream, room_name):
         for _ in range(rooms[0]):
             end = rooms.index(0, offset + 1)
             if rooms[offset + 1:end] == room_name:
-                return
+                return rooms[offset]
             offset = end + 3
     raise AssertionError("The connected player missed the room broadcast")
 

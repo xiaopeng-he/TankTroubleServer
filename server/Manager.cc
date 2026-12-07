@@ -63,6 +63,8 @@ namespace TankTrouble
     void Manager::manageCreateRoom(const std::string &name, int cap)
     {
         managerLoop->assertInLoopThread();
+        if(cap < 2 || cap > 4)
+            return;
         if(rooms.size() >= maxRooms)
         {
             if(unjoinedRooms.empty())
@@ -209,6 +211,8 @@ namespace TankTrouble
                     players.emplace_back(userId, playerId);
                 }
                 server->notifyGameOn(players);
+                // Returning room members keep their score when a seat is refilled.
+                server->playersScoreBroadcast(userIdsInRoom[info.roomId_], room->getPlayersScore());
                 room->init();
                 ServerBlockDataList blocksData = room->getBlocksData();
                 server->blocksDataBroadcast(userIdsInRoom[info.roomId_], std::move(blocksData));
