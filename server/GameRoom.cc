@@ -148,11 +148,7 @@ namespace TankTrouble
                     }
                 }
                 if(countdown && shell->countDown() <= 0)
-                {
                     deletedObjs.insert(shell->id());
-                    if(objects.find(shell->tankId()) != objects.end())
-                        dynamic_cast<Tank*>(objects[shell->tankId()].get())->getRemainShell();
-                }
             }
             else
             {
@@ -164,7 +160,17 @@ namespace TankTrouble
 
         // All collisions use the same start-of-tick tank positions.
         for(int id: deletedObjs)
-            objects.erase(id);
+        {
+            const auto object = objects.find(id);
+            if(object->second->type() == OBJ_SHELL)
+            {
+                const auto& shell = static_cast<const Shell&>(*object->second);
+                const auto owner = objects.find(shell.tankId());
+                if(owner != objects.end())
+                    static_cast<Tank&>(*owner->second).getRemainShell();
+            }
+            objects.erase(object);
+        }
         for(auto& entry: objects)
             entry.second->moveToNextPosition();
 
