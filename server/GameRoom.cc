@@ -48,7 +48,7 @@ namespace TankTrouble
             if(obj->type() == OBJ_SHELL)
                 data.shells_.emplace_back(pos.pos.x(), pos.pos.y());
             else
-                data.tanks_.emplace_back(entry.first, pos);
+                data.tanks_.emplace_back(entry.first, pos, static_cast<const Tank&>(*obj).remainShells());
         }
         return std::move(data);
     }
