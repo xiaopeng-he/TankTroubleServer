@@ -29,7 +29,7 @@ namespace TankTrouble
 
             PosInfo& operator=(const PosInfo& info) = default;
 
-            bool operator==(const PosInfo& info){return (pos == info.pos && angle == info.angle);}
+            bool operator==(const PosInfo& info) const {return (pos == info.pos && angle == info.angle);}
 
             PosInfo(): PosInfo(util::Vec(0.0, 0.0), 0){}
 

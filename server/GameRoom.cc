@@ -7,6 +7,7 @@
 #include "game/util/Math.h"
 #include "game/Shell.h"
 #include <cassert>
+#include <cmath>
 
 namespace TankTrouble
 {
@@ -127,11 +128,11 @@ namespace TankTrouble
         for(auto& entry: objects)
         {
             std::unique_ptr<Object>& obj = entry.second;
-            Object::PosInfo next = obj->getNextPosition(0, 0);
             Object::PosInfo cur = obj->getCurrentPosition();
             bool countdown = false;
             if(obj->type() == OBJ_SHELL)
             {
+                const auto next = obj->getNextPosition(0, 0);
                 auto* shell = dynamic_cast<Shell*>(obj.get());
                 int id = checkShellCollision(cur, next);
                 if(id < 0 || id > MAX_TANK_ID)
@@ -152,9 +153,7 @@ namespace TankTrouble
             }
             else
             {
-                int id = checkTankBlockCollision(cur, next);
-                if(id)
-                    obj->resetNextPosition(cur);
+                obj->resetNextPosition(nextTankPosition(cur, obj->getMovingStatus()));
             }
         }
 
@@ -357,24 +356,96 @@ namespace TankTrouble
         return 0;
     }
 
-    int GameRoom::checkTankBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos)
+    bool GameRoom::tankHitsWall(const Object::PosInfo& pose, util::Vec* separation) const
     {
-        util::Vec grid(MAP_REAL_TO_GRID(curPos.pos.x(), curPos.pos.y()));
-        for(int blockId: tankPossibleCollisionBlocks[static_cast<int>(grid.x())][static_cast<int>(grid.y())])
+        const auto hits = [&](bool horizontal, const util::Vec& center, double width, double length) {
+            if(!util::checkRectRectCollision(horizontal ? 0.0 : 90.0, center, width, length,
+                                             pose.angle, pose.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
+                return false;
+
+            if(separation)
+            {
+                const auto forward = util::getUnitVector(pose.angle);
+                const double cos = std::abs(forward.x()), sin = std::abs(forward.y());
+                const double spanX = cos * Tank::TANK_HEIGHT + sin * Tank::TANK_WIDTH;
+                const double spanY = sin * Tank::TANK_HEIGHT + cos * Tank::TANK_WIDTH;
+                const auto delta = pose.pos - center;
+                const double overlapX = (spanX + (horizontal ? length : width)) / 2 - std::abs(delta.x());
+                const double overlapY = (spanY + (horizontal ? width : length)) / 2 - std::abs(delta.y());
+                // Clear the nearer wall face, including a short wall's end cap.
+                constexpr double clearance = 1e-7;
+                *separation = overlapX <= overlapY ?
+                        util::Vec(std::copysign(overlapX + clearance, delta.x()), 0) :
+                        util::Vec(0, std::copysign(overlapY + clearance, delta.y()));
+            }
+            return true;
+        };
+
+        const int x = static_cast<int>(MAP_REAL_X_TO_GRID_X(pose.pos.x()));
+        const int y = static_cast<int>(MAP_REAL_Y_TO_GRID_Y(pose.pos.y()));
+        for(int id : tankPossibleCollisionBlocks[x][y])
         {
-            Block block = blocks[blockId];
-            double blockAngle = block.isHorizon() ? 0.0 : 90.0;
-            if(util::checkRectRectCollision(blockAngle, block.center(), block.width(), block.height(),
-                                            nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
-                return blockId;
+            const auto& wall = blocks.at(id);
+            if(hits(wall.isHorizon(), wall.center(), wall.width(), wall.height()))
+                return true;
         }
-        if(util::checkRectRectCollision(90.0, leftBorderCenter, 4.0, GAME_VIEW_HEIGHT, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT) ||
-           util::checkRectRectCollision(90.0, rightBorderCenter, 4.0, GAME_VIEW_HEIGHT, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
-            return VERTICAL_BORDER_ID;
-        if(util::checkRectRectCollision(0.0, topBorderCenter, 4.0, GAME_VIEW_WIDTH, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT) ||
-           util::checkRectRectCollision(0.0, bottomBorderCenter, 4.0, GAME_VIEW_WIDTH, nextPos.angle, nextPos.pos, Tank::TANK_WIDTH, Tank::TANK_HEIGHT))
-            return VERTICAL_BORDER_ID;
-        return 0;
+        return hits(false, leftBorderCenter, 4, GAME_VIEW_HEIGHT) ||
+               hits(false, rightBorderCenter, 4, GAME_VIEW_HEIGHT) ||
+               hits(true, topBorderCenter, 4, GAME_VIEW_WIDTH) ||
+               hits(true, bottomBorderCenter, 4, GAME_VIEW_WIDTH);
+    }
+
+    Object::PosInfo GameRoom::nextTankPosition(const Object::PosInfo& current, int movingStatus) const
+    {
+        const auto desired = Tank::getNextPosition(current, movingStatus, 0, 0);
+        if(desired == current || !tankHitsWall(desired))
+            return desired;
+
+        auto pivot = current;
+        if(desired.angle != current.angle)
+        {
+            pivot.angle = desired.angle;
+            // A rotating rectangular hull may need a fraction of a pixel of clearance on two faces.
+            for(int face = 0; face < 2; ++face)
+            {
+                util::Vec separation;
+                if(!tankHitsWall(pivot, &separation))
+                    break;
+                const auto shifted = pivot.pos + separation;
+                if((shifted - current.pos).norm() > TANK_MOVING_STEP)
+                    break;
+                pivot.pos = shifted;
+            }
+            if(tankHitsWall(pivot))
+                pivot = current;
+        }
+
+        auto travel = desired.pos - current.pos;
+        if(pivot.angle != desired.angle)
+            travel = Tank::getNextPosition(current, movingStatus & ~(ROTATING_CW | ROTATING_CCW), 0, 0).pos -
+                     current.pos;
+        const double distance = travel.norm();
+        if(distance == 0)
+            return pivot;
+        const double budget = TANK_MOVING_STEP - (pivot.pos - current.pos).norm();
+        if(distance > budget)
+            travel = util::Vec(travel.x() * budget / distance, travel.y() * budget / distance);
+
+        Object::PosInfo slide(pivot.pos + travel, pivot.angle);
+        if(!tankHitsWall(slide))
+            return slide;
+        util::Vec primary(travel.x(), 0), secondary(0, travel.y());
+        if(std::abs(travel.y()) > std::abs(travel.x()))
+            primary.swap(secondary);
+        for(const auto& component : {primary, secondary})
+        {
+            if(component.x() == 0 && component.y() == 0)
+                continue;
+            slide.pos = pivot.pos + component;
+            if(!tankHitsWall(slide))
+                return slide;
+        }
+        return pivot;
     }
 
     Object::PosInfo GameRoom::getBouncedPosition(const Object::PosInfo& cur, const Object::PosInfo& next, int blockId)

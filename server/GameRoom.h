@@ -88,7 +88,8 @@ namespace TankTrouble
         int checkShellTankCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
         int checkShellBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
         int checkShellCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
-        int checkTankBlockCollision(const Object::PosInfo& curPos, const Object::PosInfo& nextPos);
+        bool tankHitsWall(const Object::PosInfo& pose, util::Vec* separation = nullptr) const;
+        Object::PosInfo nextTankPosition(const Object::PosInfo& current, int movingStatus) const;
         Object::PosInfo getBouncedPosition(const Object::PosInfo& cur, const Object::PosInfo& next, int blockId);
 
         Maze maze;

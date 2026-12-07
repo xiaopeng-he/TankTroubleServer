@@ -1,21 +1,9 @@
-#include "server/GameRoom.h"
+#include "round_test_arena.h"
 #include <iostream>
 #include <stdexcept>
 
 namespace TankTrouble
 {
-    // Override only the spawn pose. Firing, collision checks, and round
-    // transitions all go through the same methods as a live match.
-    struct RoundTestArena
-    {
-        static void place(GameRoom& room, uint8_t id, double x, double y, double angle)
-        {
-            auto& tank = *room.objects.at(id);
-            tank.resetNextPosition({util::Vec(x, y), angle});
-            tank.moveToNextPosition();
-        }
-    };
-
     void require(bool condition, const char* message)
     {
         if(!condition)
