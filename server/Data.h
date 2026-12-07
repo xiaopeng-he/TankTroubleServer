@@ -60,9 +60,10 @@ namespace TankTrouble
         uint64_t centerX_;
         uint64_t centerY_;
         uint64_t angle_;
+        uint8_t ammo_;
 
-        ServerTankData(uint8_t id, Object::PosInfo pos):
-            id_(id), centerX_(0), centerY_(0), angle_(0)
+        ServerTankData(uint8_t id, Object::PosInfo pos, uint8_t ammo):
+            id_(id), centerX_(0), centerY_(0), angle_(0), ammo_(ammo)
         {
             double x = pos.pos.x();
             double y = pos.pos.y();

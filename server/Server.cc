@@ -247,7 +247,12 @@ namespace TankTrouble
                 elem.set<uint64_t>("y", shell.y_);
                 objectsUpdate.addArrayElement("shells", elem);
             }
-            ev::net::Buffer buf = Codec::packMessage(MSG_UPDATE_OBJECTS, objectsUpdate);
+            // Optional tail: one ammo byte per tank, in the order of the tank array.
+            ev::net::Buffer buf;
+            FixHeader(MSG_UPDATE_OBJECTS, objectsUpdate.size() + objs.tanks_.size()).toByteArray(&buf);
+            objectsUpdate.toByteArray(&buf);
+            for(const auto& tank : objs.tanks_)
+                buf.appendInt8(static_cast<int8_t>(tank.ammo_));
             for(int userId: userIds)
             {
                 if(onlineUsers_.find(userId) == onlineUsers_.end() || onlineUsers_[userId].disconnecting_)
