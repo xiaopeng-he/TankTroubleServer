@@ -35,6 +35,12 @@ set(TINYORM_LIB spdlog mysql4cpp mysqlclient nlohmann_json::nlohmann_json)
 add_subdirectory(tinyorm/tinyorm)
 add_subdirectory(ev)
 
+# The pinned ev revision uses these standard declarations without including their headers.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(reactor PRIVATE -includealgorithm -includecstdint)
+    target_compile_options(net PRIVATE -includealgorithm -includecstdint)
+endif()
+
 link_directories(${SPDLOGD} ${EV})
 
 add_executable(TankTroubleServer ${TankTroubleServer_SRC})
@@ -56,4 +62,8 @@ if(BUILD_TESTING)
     add_executable(wall_steering_test tests/wall_steering.cc)
     target_link_libraries(wall_steering_test PRIVATE tank_game)
     add_test(NAME wall_steering COMMAND wall_steering_test)
+    find_package(Threads REQUIRED)
+    add_executable(room_spawns_test tests/room_spawns.cc)
+    target_link_libraries(room_spawns_test PRIVATE tank_game Threads::Threads)
+    add_test(NAME room_spawns COMMAND room_spawns_test)
 endif()

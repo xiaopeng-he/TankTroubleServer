@@ -107,8 +107,7 @@ namespace TankTrouble
                     shellPossibleCollisionBlocks[i][j][k].clear();
             }
         initBlocks();
-        std::vector<Object::PosInfo> playerPositions = getRandomPositions(
-                static_cast<int>(players.size()));
+        const auto playerPositions = maze.spawnPositions(static_cast<int>(players.size()));
         int i = 0;
         for(const auto& player: players)
         {
@@ -468,24 +467,6 @@ namespace TankTrouble
                 bounced.angle = util::angleFlipY(cur.angle);
         }
         return bounced;
-    }
-
-    std::vector<Object::PosInfo> GameRoom::getRandomPositions(int num)
-    {
-        std::vector<Object::PosInfo> pos;
-        std::unordered_set<std::pair<int, int>, PairHash> s;
-        while(s.size() < num)
-        {
-            int x = util::getRandomNumber(0, HORIZON_GRID_NUMBER - 1);
-            int y = util::getRandomNumber(0, VERTICAL_GRID_NUMBER - 1);
-            s.insert(std::make_pair(x, y));
-        }
-        for(const auto& p: s)
-        {
-            int i = util::getRandomNumber(0, 3);
-            pos.emplace_back(util::Vec(MAP_GRID_TO_REAL(p.first, p.second)), i * 90.0);
-        }
-        return pos;
     }
 
     void GameRoom::fire(Tank* tank)
